@@ -138,7 +138,8 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
 
             // CLI 駆動のテスト実行はゲーム音を鳴らす意味が無いため、実行中だけエディタの出力段を落とす。
             // 元値は SessionState に退避し、PlayMode の DomainReload を跨いでも RunFinished で復元できるようにする
-            SessionState.SetBool(MutePrevKey, EditorUtility.audioMasterMute);
+            // 前の実行が後片付けされずにミュートが残っていたら、いまの値 (ミュート中) ではなく前の実行が退避した元値を引き継ぐ
+            if (!SessionState.GetBool(MutedKey, false)) SessionState.SetBool(MutePrevKey, EditorUtility.audioMasterMute);
             SessionState.SetBool(MutedKey, true);
             EditorUtility.audioMasterMute = true;
 

@@ -23,7 +23,7 @@ namespace Void2610.LiminalPalette.Editor
     public static class PlayModeCommands
     {
         [LiminalCommand("Editor/Playmode/Enter",
-            Description = "Editor を PlayMode に切替 (即リターン、突入完了は Editor/Playmode/Status で polling)")]
+            Description = "Editor を確認用の PlayMode に切替 (音を消し、利用側に保存先の隔離を求める。即リターン、突入完了は Editor/Playmode/Status で polling)")]
         public static void EnterPlaymode()
         {
             // 多重リクエストでも安全に通したいので、既に PlayMode 中なら何もせず正常終了扱い。
@@ -32,6 +32,9 @@ namespace Void2610.LiminalPalette.Editor
                 Debug.Log("[LiminalPalette] Already entering or in PlayMode.");
                 return;
             }
+            // 外から入る Play は利用者の手元のプレイではないので、音を消して本番データに触れない Play にする
+            PlayModeAudioMute.MuteUntilPlayModeEnds();
+            ProductionStateGuard.VerificationPlay = true;
             EditorApplication.EnterPlaymode();
         }
 

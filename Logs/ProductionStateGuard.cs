@@ -32,6 +32,22 @@ namespace Void2610.LiminalPalette
         public static bool TestRunInProgress { get; set; }
 #endif
 
+        /// <summary>
+        /// CLI やエージェントが確認のために入った Play か (Editor/Playmode/Enter が立て、編集モードへ戻ると下ろす)。
+        /// 利用側はシーンの読み込み前 (BeforeSceneLoad) にこれを見て、本番の保存先を切り離す。
+        /// </summary>
+#if UNITY_EDITOR
+        public static bool VerificationPlay
+        {
+            get => UnityEditor.SessionState.GetBool(VerificationPlayKey, false);
+            set => UnityEditor.SessionState.SetBool(VerificationPlayKey, value);
+        }
+
+        private const string VerificationPlayKey = "LiminalPalette.ProductionStateGuard.VerificationPlay";
+#else
+        public static bool VerificationPlay => false;
+#endif
+
         /// <summary>テスト実行中なら例外を投げる。<paramref name="what"/> は診断用の対象名。</summary>
         public static void ThrowIfTestRun(string what)
         {

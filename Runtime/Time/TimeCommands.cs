@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading.Tasks;
 using R3;
 using UnityEngine;
 
@@ -49,6 +50,23 @@ namespace Void2610.LiminalPalette.Runtime
         {
             ApplyScale(1f);
             return "Time.timeScale = 1";
+        }
+
+        [LiminalCommand("Time/Advance", Description = "止めた時間を、フレームの速さに依らず決まった秒数だけ進めて、再び止める (演出の途中を決まった時点で観測する)")]
+        public static async Task<string> Advance(
+            [LiminalParam(Description = "進める秒数", Min = 0f)] float seconds,
+            [LiminalParam(Description = "1 フレームで進める秒数", Min = 0.001f)] float step = 0.02f)
+        {
+            // 実時間で待つと遅いランナーではフレームが飛び、観測したい時刻を越えてしまう。1 フレームの進みを固定してフレーム数で進める
+            var frames = Mathf.Max(1, Mathf.RoundToInt(seconds / step));
+            var previousCapture = Time.captureDeltaTime;
+            Time.captureDeltaTime = step;
+            ApplyScale(1f);
+            var end = Time.frameCount + frames;
+            while (Time.frameCount < end) await Task.Yield();
+            ApplyScale(0f);
+            Time.captureDeltaTime = previousCapture;
+            return "advanced " + (frames * step).ToString("0.###", CultureInfo.InvariantCulture) + "s (paused)";
         }
 
         // ---- Shortcuts ----

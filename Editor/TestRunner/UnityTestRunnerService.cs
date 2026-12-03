@@ -31,8 +31,8 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
         internal const string InconclusiveKey = "LiminalPalette.TestRunner.Inconclusive";
         internal const string DurationKey = "LiminalPalette.TestRunner.Duration";
         internal const string FailuresKey = "LiminalPalette.TestRunner.Failures";
+        // audioMasterMute はエディタを再起動しても残るため、掛けた印も再起動で消えない EditorPrefs に置く
         internal const string MutedKey = "LiminalPalette.TestRunner.Muted";
-        internal const string MutePrevKey = "LiminalPalette.TestRunner.MutePrev";
         internal const string HeartbeatKey = "LiminalPalette.TestRunner.Heartbeat";
         internal const string StartedKey = "LiminalPalette.TestRunner.Started";
 
@@ -91,11 +91,29 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
         {
             SessionState.SetBool(RunningKey, false);
             ProductionStateGuard.TestRunInProgress = false;
-            if (SessionState.GetBool(MutedKey, false))
-            {
-                EditorUtility.audioMasterMute = SessionState.GetBool(MutePrevKey, false);
-                SessionState.SetBool(MutedKey, false);
-            }
+            RestoreMute();
+        }
+
+        /// <summary>実行中だけエディタの音を消す。利用者が自分で掛けていたミュートには触らない</summary>
+        private static void MuteForRun()
+        {
+            if (!EditorUtility.audioMasterMute) EditorPrefs.SetBool(MutedKey, true);
+            EditorUtility.audioMasterMute = true;
+        }
+
+        /// <summary>自分で掛けたミュートだけを外す</summary>
+        internal static void RestoreMute()
+        {
+            if (!EditorPrefs.GetBool(MutedKey, false)) return;
+            EditorUtility.audioMasterMute = false;
+            EditorPrefs.DeleteKey(MutedKey);
+        }
+
+        /// <summary>RunFinished が来ないままエディタが落ちた・再起動した実行のミュートを、次の読み込みで外す</summary>
+        internal static void RestoreMuteIfNotRunning()
+        {
+            if (SessionState.GetBool(RunningKey, false)) return;
+            RestoreMute();
         }
 
         public bool TryStartRun(string mode, string filter, bool force, out string error)
@@ -136,12 +154,8 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
             SessionState.EraseInt(InconclusiveKey);
             SessionState.EraseFloat(DurationKey);
 
-            // CLI 駆動のテスト実行はゲーム音を鳴らす意味が無いため、実行中だけエディタの出力段を落とす。
-            // 元値は SessionState に退避し、PlayMode の DomainReload を跨いでも RunFinished で復元できるようにする
-            // 前の実行が後片付けされずにミュートが残っていたら、いまの値 (ミュート中) ではなく前の実行が退避した元値を引き継ぐ
-            if (!SessionState.GetBool(MutedKey, false)) SessionState.SetBool(MutePrevKey, EditorUtility.audioMasterMute);
-            SessionState.SetBool(MutedKey, true);
-            EditorUtility.audioMasterMute = true;
+            // CLI 駆動のテスト実行はゲーム音を鳴らす意味が無いため、実行中だけエディタの出力段を落とす
+            MuteForRun();
 
             try
             {
@@ -152,8 +166,7 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
                 // Execute が同期例外を投げたら走行状態とミュートを巻き戻して失敗を返す (RunFinished は来ない)。
                 SessionState.SetBool(RunningKey, false);
                 ProductionStateGuard.TestRunInProgress = false;
-                EditorUtility.audioMasterMute = SessionState.GetBool(MutePrevKey, false);
-                SessionState.SetBool(MutedKey, false);
+                RestoreMute();
                 error = $"failed to start test run: {ex.Message}";
                 return false;
             }
@@ -260,12 +273,8 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
                 SessionState.SetBool(RunningKey, false);
                 ProductionStateGuard.TestRunInProgress = false;
 
-                // 自分でミュートした実行だけ元値へ戻す (Test Runner ウィンドウ等の外部実行では触らない)
-                if (SessionState.GetBool(MutedKey, false))
-                {
-                    EditorUtility.audioMasterMute = SessionState.GetBool(MutePrevKey, false);
-                    SessionState.SetBool(MutedKey, false);
-                }
+                // 自分でミュートした実行だけ戻す (Test Runner ウィンドウ等の外部実行では印が無く触らない)
+                RestoreMute();
             }
 
             // テスト 1 件ごとに打つ。単体で長いテストでも生存が伝わる。
@@ -304,6 +313,7 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
             _api = ScriptableObject.CreateInstance<TestRunnerApi>();
             _api.RegisterCallbacks(new UnityTestRunnerService.ResultCallbacks());
             TestRunnerBridge.Current = new UnityTestRunnerService(_api);
+            UnityTestRunnerService.RestoreMuteIfNotRunning();
         }
     }
 }

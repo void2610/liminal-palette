@@ -216,8 +216,7 @@ namespace Void2610.LiminalPalette.Tests.Ipc
             //
             // エンドポイントは InvocationStore.Instance (Editor の Log / History タブが参照している
             // 実ストア) に書くため、Clear してはいけない。差分だけを見る。
-            // 自動化枠が上限まで埋まっていると追加と同時に最古が捨てられ件数が増えないので、
-            // 件数は上限で頭打ちにして比べ、追加されたことは末尾の入れ替わりで確かめる。
+            // 自動化枠が上限だと最古が捨てられ件数が増えないため、件数は上限で頭打ちにし、追加は末尾の入れ替わりで確かめる。
             var beforeEntries = InvocationStore.Instance.Entries;
             var beforeAutomated = CountAutomated(beforeEntries);
             var beforeLast = beforeEntries.Count > 0 ? beforeEntries[beforeEntries.Count - 1] : null;

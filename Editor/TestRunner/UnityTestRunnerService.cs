@@ -35,6 +35,7 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
         internal const string MutedKey = "LiminalPalette.TestRunner.Muted";
         internal const string HeartbeatKey = "LiminalPalette.TestRunner.Heartbeat";
         internal const string StartedKey = "LiminalPalette.TestRunner.Started";
+        internal const string AbortedResult = "Aborted";
 
         // 失敗一覧の肥大でレスポンスと SessionState が膨れないよう上限を切る (超過分は件数だけ分かれば十分)
         internal const int MaxFailures = 30;
@@ -251,7 +252,7 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
         /// RunFinished を捕捉して結果を SessionState に書き出す。callback は毎 DomainReload で
         /// 登録し直されるため (下記 bootstrap 参照)、PlayMode の再ロードを跨いだ完了も拾える。
         /// </summary>
-        internal sealed class ResultCallbacks : ICallbacks
+        internal sealed class ResultCallbacks : IErrorCallbacks
         {
             public void RunStarted(ITestAdaptor testsToRun)
             {
@@ -275,6 +276,14 @@ namespace Void2610.LiminalPalette.Editor.TestRunning
 
                 // 自分でミュートした実行だけ戻す (Test Runner ウィンドウ等の外部実行では印が無く触らない)
                 RestoreMute();
+            }
+
+            // テスト中に Play が止められた等の中断では RunFinished が来ないため、ここで走行状態とミュートを戻す
+            public void OnError(string message)
+            {
+                SessionState.SetString(ResultKey, AbortedResult);
+                AppendFailure(AbortedResult, message);
+                ForceClearRunning();
             }
 
             // テスト 1 件ごとに打つ。単体で長いテストでも生存が伝わる。

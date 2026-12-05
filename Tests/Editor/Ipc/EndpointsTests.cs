@@ -216,7 +216,10 @@ namespace Void2610.LiminalPalette.Tests.Ipc
             //
             // エンドポイントは InvocationStore.Instance (Editor の Log / History タブが参照している
             // 実ストア) に書くため、Clear してはいけない。差分だけを見る。
-            var before = InvocationStore.Instance.Count;
+            // 自動化枠が上限だと最古が捨てられ件数が増えないため、件数は上限で頭打ちにし、追加は末尾の入れ替わりで確かめる。
+            var beforeEntries = InvocationStore.Instance.Entries;
+            var beforeAutomated = CountAutomated(beforeEntries);
+            var beforeLast = beforeEntries.Count > 0 ? beforeEntries[beforeEntries.Count - 1] : null;
 
             var ep = new ExecuteCommandEndpoint();
             var res = await ep.HandleAsync(PostJson("/api/v1/execute",
@@ -224,12 +227,26 @@ namespace Void2610.LiminalPalette.Tests.Ipc
             Assert.AreEqual(200, res.StatusCode);
 
             var entries = InvocationStore.Instance.Entries;
-            Assert.AreEqual(before + 1, entries.Count, "実行が 1 件記録されていない");
+            Assert.AreEqual(
+                System.Math.Min(beforeAutomated + 1, InvocationStore.AutomatedCapacity),
+                CountAutomated(entries),
+                "実行が 1 件記録されていない");
             var added = entries[entries.Count - 1];
+            Assert.AreNotSame(beforeLast, added, "末尾に新しい記録が積まれていない");
             Assert.AreEqual("Test/Int", added.Path);
             Assert.AreEqual(InvocationOrigin.Ipc, added.Origin);
             Assert.IsTrue(added.IsAutomated, "HTTP 経由は自動化扱い (History タブから除外される)");
             Assert.IsFalse(added.IsFromScenario, "HTTP 経由はシナリオ由来ではない");
+        }
+
+        private static int CountAutomated(IReadOnlyList<CommandInvocation> entries)
+        {
+            var count = 0;
+            foreach (var e in entries)
+            {
+                if (e.IsAutomated) count++;
+            }
+            return count;
         }
 
         [Test]

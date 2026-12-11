@@ -1468,17 +1468,27 @@ namespace Void2610.LiminalPalette.UI
         // 引数フローエディタがフォーカスを失った瞬間のハンドラ。検索バーと同じ理屈で、
         // フォーカスが引数フローパネル外 (= ソフトキーボード dismiss など) に抜けたら AdvanceParamFlowAsync。
         // 「次へ」ボタンに移った場合はそちらの click ハンドラが advance するので、ここでは何もしない。
-        private void OnParamFlowEditorFocusOut(FocusOutEvent _)
+        private void OnParamFlowEditorFocusOut(FocusOutEvent evt)
         {
             if (!_paramFlowActive) return;
+            var lost = evt.target as VisualElement;
             schedule.Execute(() =>
             {
                 if (!_paramFlowActive) return;
                 var focused = focusController?.focusedElement as VisualElement;
-                // パネル内 (Submit ボタン / 次の editor 等) にフォーカスが残っていれば、こちらでは確定しない。
-                if (focused != null && IsDescendantOf(focused, _paramFlowPanel)) return;
+                if (!ShouldAdvanceOnEditorFocusOut(lost, focused, _paramFlowEditorHost, _paramFlowPanel)) return;
                 var _ = AdvanceParamFlowAsync();
             }).ExecuteLater(0);
+        }
+
+        // 引数エディタの blur をステップの確定とみなすか。
+        internal static bool ShouldAdvanceOnEditorFocusOut(
+            VisualElement lost, VisualElement focused, VisualElement editorHost, VisualElement flowPanel)
+        {
+            // 次のステップへ進むと前のエディタは取り除かれて blur する。これを確定とみなすと次の引数を飛ばして実行してしまう
+            if (!IsDescendantOf(lost, editorHost)) return false;
+            // パネル内 (Submit ボタン / 次の editor 等) にフォーカスが残っていれば、こちらでは確定しない。
+            return focused == null || !IsDescendantOf(focused, flowPanel);
         }
 
         private static bool IsDescendantOf(VisualElement el, VisualElement ancestor)

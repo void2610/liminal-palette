@@ -31,6 +31,7 @@ namespace Void2610.LiminalPalette.Runtime
         private PaletteInputBlocker _blocker;
         private PaletteRuntimeSettings _settings;
         private bool _viewBuilt;
+        private IMECompositionMode _imeModeBeforeShow;
 
         public bool IsVisible => _view != null
             && _view.style.display.value == DisplayStyle.Flex;
@@ -89,6 +90,10 @@ namespace Void2610.LiminalPalette.Runtime
                     ? PaletteController.PaletteResetPolicy.OnEachOpen
                     : PaletteController.PaletteResetPolicy.KeepState);
             }
+#if ENABLE_LEGACY_INPUT_MANAGER
+            _imeModeBeforeShow = Input.imeCompositionMode;
+            Input.imeCompositionMode = IMECompositionMode.Off;
+#endif
             _view.Focus();
             _blocker?.Engage();
         }
@@ -97,6 +102,9 @@ namespace Void2610.LiminalPalette.Runtime
 
         private void HideInternal()
         {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (_view != null && _view.style.display.value == DisplayStyle.Flex) Input.imeCompositionMode = _imeModeBeforeShow;
+#endif
             if (_view != null) _view.style.display = DisplayStyle.None;
             _blocker?.Disengage();
         }
@@ -198,6 +206,10 @@ namespace Void2610.LiminalPalette.Runtime
             // KeyDownEvent が拾うのでここまで届かないことが多いが、フォーカス外でも Escape で閉じられるよう保険として用意。
             // ↑↓ Enter Tab 等の UI ナビは UIDocument 側で完結するためここでは扱わない。
             if (!IsVisible) return;
+#if ENABLE_LEGACY_INPUT_MANAGER
+            // runtime の検索欄は IME の変換中の文字を表示も確定もせず、確定の Enter がパレットの決定になるので、表示中は IME を切ったままにする
+            if (Input.imeCompositionMode != IMECompositionMode.Off) Input.imeCompositionMode = IMECompositionMode.Off;
+#endif
             if (_input.ConsumeCancel())
             {
                 // パレット内部のいずれかの要素にフォーカスが当たっているなら、Esc は PaletteView.OnKeyDown が

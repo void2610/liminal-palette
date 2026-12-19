@@ -43,6 +43,8 @@ namespace Void2610.LiminalPalette.Runtime.InputSystemImpl
 
         private static void DisableAllActionMaps()
         {
+            // Input System 経由の IME も切る (変換中の文字は検索欄に入らず、確定の Enter がパレットの決定になるため)
+            Keyboard.current?.SetIMEEnabled(false);
             _stash.Clear();
             var assets = Object.FindObjectsByType<InputActionAsset>(FindObjectsSortMode.None);
             foreach (var asset in assets)

@@ -1441,8 +1441,14 @@ namespace Void2610.LiminalPalette.UI
                 var focused = focusController?.focusedElement as VisualElement;
                 if (focused == null)
                 {
-                    // フォーカスがどの UI 要素にも当たっていない = モバイル soft keyboard の「完了」とみなす。
-                    var _ = ExecuteSelectedAsync();
+                    // 物理キーボードでは Enter が届くので、この blur を確定とみなすのはソフトキーボードだけにする
+                    if (IsTouchDevice())
+                    {
+                        var _ = ExecuteSelectedAsync();
+                        return;
+                    }
+                    // ゲーム側が EventSystem の選択を自分の UI へ移すと、パネルのフォーカスが外れて null になる
+                    _searchInput?.Focus();
                     return;
                 }
                 // _searchInput 自身 / 内部要素に戻っているなら通常操作。
@@ -1476,19 +1482,26 @@ namespace Void2610.LiminalPalette.UI
             {
                 if (!_paramFlowActive) return;
                 var focused = focusController?.focusedElement as VisualElement;
-                if (!ShouldAdvanceOnEditorFocusOut(lost, focused, _paramFlowEditorHost, _paramFlowPanel)) return;
+                var softKeyboard = IsTouchDevice();
+                if (!ShouldAdvanceOnEditorFocusOut(lost, focused, _paramFlowEditorHost, _paramFlowPanel, softKeyboard))
+                {
+                    if (focused == null && !softKeyboard) RefocusParamFlowEditor();
+                    return;
+                }
                 var _ = AdvanceParamFlowAsync();
             }).ExecuteLater(0);
         }
 
         // 引数エディタの blur をステップの確定とみなすか。
         internal static bool ShouldAdvanceOnEditorFocusOut(
-            VisualElement lost, VisualElement focused, VisualElement editorHost, VisualElement flowPanel)
+            VisualElement lost, VisualElement focused, VisualElement editorHost, VisualElement flowPanel, bool softKeyboard)
         {
             // 次のステップへ進むと前のエディタは取り除かれて blur する。これを確定とみなすと次の引数を飛ばして実行してしまう
             if (!IsDescendantOf(lost, editorHost)) return false;
+            // フォーカスがどこにも当たらない blur は、ソフトキーボードの「完了」のときだけ確定とみなす
+            if (focused == null) return softKeyboard;
             // パネル内 (Submit ボタン / 次の editor 等) にフォーカスが残っていれば、こちらでは確定しない。
-            return focused == null || !IsDescendantOf(focused, flowPanel);
+            return !IsDescendantOf(focused, flowPanel);
         }
 
         private static bool IsDescendantOf(VisualElement el, VisualElement ancestor)

@@ -43,7 +43,7 @@ namespace Void2610.LiminalPalette.Tests.UI
             host.Clear();
             host.Add(new IntegerField());
 
-            Assert.IsFalse(PaletteView.ShouldAdvanceOnEditorFocusOut(removed, null, host, panel));
+            Assert.IsFalse(PaletteView.ShouldAdvanceOnEditorFocusOut(removed, null, host, panel, softKeyboard: true));
         }
 
         [Test]
@@ -53,8 +53,19 @@ namespace Void2610.LiminalPalette.Tests.UI
             var editor = new IntegerField();
             host.Add(editor);
 
-            Assert.IsTrue(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, null, host, panel));
-            Assert.IsTrue(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, new Button(), host, panel));
+            Assert.IsTrue(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, null, host, panel, softKeyboard: true));
+            Assert.IsTrue(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, new Button(), host, panel, softKeyboard: false));
+        }
+
+        [Test]
+        public void FocusLostToNothingWithoutSoftKeyboard_DoesNotAdvance()
+        {
+            // ゲーム側が EventSystem の選択を奪うとフォーカスは null になる。物理キーボードではこれを確定としない
+            var (panel, host) = CreateFlowPanel();
+            var editor = new IntegerField();
+            host.Add(editor);
+
+            Assert.IsFalse(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, null, host, panel, softKeyboard: false));
         }
 
         [Test]
@@ -66,7 +77,7 @@ namespace Void2610.LiminalPalette.Tests.UI
             var submit = new Button();
             panel.Add(submit);
 
-            Assert.IsFalse(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, submit, host, panel));
+            Assert.IsFalse(PaletteView.ShouldAdvanceOnEditorFocusOut(editor, submit, host, panel, softKeyboard: true));
         }
 
         private static (VisualElement panel, VisualElement host) CreateFlowPanel()

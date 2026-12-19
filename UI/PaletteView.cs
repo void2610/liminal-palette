@@ -1448,7 +1448,11 @@ namespace Void2610.LiminalPalette.UI
                         return;
                     }
                     // ゲーム側が EventSystem の選択を自分の UI へ移すと、パネルのフォーカスが外れて null になる
-                    _searchInput?.Focus();
+                    // フォーカスし直しで全選択すると、次に打った文字で検索語が消えるので、カーソルはそのままにする
+                    var selectAll = _searchInput.selectAllOnFocus;
+                    _searchInput.selectAllOnFocus = false;
+                    _searchInput.Focus();
+                    _searchInput.selectAllOnFocus = selectAll;
                     return;
                 }
                 // _searchInput 自身 / 内部要素に戻っているなら通常操作。
@@ -1517,14 +1521,23 @@ namespace Void2610.LiminalPalette.UI
 
         private void OnNavigationSubmit(NavigationSubmitEvent evt)
         {
+            var inParamFlow = _paramFlowActive;
+            Submit();
+            evt.StopImmediatePropagation();
+            // StopImmediatePropagation だけでは focusController の default action
+            // (Submit に伴う focus 移動) が止まらない。NavigationMove と同じく PreventDefault を併用する。
+            // 止めないと、確定で次へ進まないケース ([Flags]) で入力欄から focus が外れて操作不能になる。
+            if (inParamFlow) evt.PreventDefault();
+        }
+
+        /// <summary>
+        /// 確定操作。引数フロー中なら次へ進み、それ以外は選択中の項目を実行する。
+        /// </summary>
+        public void Submit()
+        {
             if (_paramFlowActive)
             {
                 _ = AdvanceParamFlowAsync();
-                // StopImmediatePropagation だけでは focusController の default action
-                // (Submit に伴う focus 移動) が止まらない。NavigationMove と同じく PreventDefault を併用する。
-                // 止めないと、確定で次へ進まないケース ([Flags]) で入力欄から focus が外れて操作不能になる。
-                evt.StopImmediatePropagation();
-                evt.PreventDefault();
                 return;
             }
             // Logs モードは閲覧専用のため Submit を無視する (再実行は History モードの責務)。
@@ -1532,24 +1545,66 @@ namespace Void2610.LiminalPalette.UI
             {
                 _ = ExecuteSelectedAsync();
             }
-            evt.StopImmediatePropagation();
         }
 
         // 物理キーボードの Esc, モバイルの戻る操作, ゲームパッドの B 等を受ける汎用ハンドラ。
         private void OnNavigationCancel(NavigationCancelEvent evt)
         {
+            Cancel();
+            evt.StopImmediatePropagation();
+        }
+
+        /// <summary>
+        /// 取り消し操作。引数フロー中ならフローを抜け、それ以外はパレットを閉じる。
+        /// </summary>
+        public void Cancel()
+        {
             if (_paramFlowActive)
             {
                 EndParamFlow(clearArgs: true);
-                evt.StopImmediatePropagation();
                 return;
             }
             CloseRequested?.Invoke();
-            evt.StopImmediatePropagation();
+        }
+
+        /// <summary>
+        /// true の間、入力欄 (TextField) へ OS から届く文字を捨て、<see cref="InsertText"/> で入れた文字だけを受ける。
+        /// Runtime では OS の文字入力が日本語入力やゲームの UI 操作に取られて欄に届かないため、押したキーから文字を入れる。
+        /// </summary>
+        public bool UsesInsertedTextOnly { get; set; }
+
+        /// <summary>
+        /// フォーカスのある入力欄 (TextField) のカーソル位置へ文字を入れる。選択範囲は置き換える。
+        /// </summary>
+        public void InsertText(string text)
+        {
+            var field = FocusedTextField();
+            if (field == null || string.IsNullOrEmpty(text)) return;
+            var value = field.value ?? string.Empty;
+            var start = Mathf.Clamp(Mathf.Min(field.cursorIndex, field.selectIndex), 0, value.Length);
+            var end = Mathf.Clamp(Mathf.Max(field.cursorIndex, field.selectIndex), 0, value.Length);
+            field.value = value.Substring(0, start) + text + value.Substring(end);
+            var caret = start + text.Length;
+            field.SelectRange(caret, caret);
+        }
+
+        private TextField FocusedTextField()
+        {
+            var focused = focusController?.focusedElement as VisualElement;
+            if (focused == null) return null;
+            var field = focused as TextField ?? focused.GetFirstAncestorOfType<TextField>();
+            return field != null && IsDescendantOf(field, this) ? field : null;
         }
 
         private void OnKeyDown(KeyDownEvent evt)
         {
+            // OS から届いた文字は入力欄へ渡さない (InsertText で入れる文字と二重にしない)
+            if (UsesInsertedTextOnly && evt.character != '\0' && !char.IsControl(evt.character) && FocusedTextField() != null)
+            {
+                evt.StopImmediatePropagation();
+                return;
+            }
+
             // フロー中は Up/Down も含めて KeyDown は素通しする (TextField のキャレット移動等に委ねる)。
             // Return / Escape は OnNavigationSubmit / OnNavigationCancel が拾うのでここでは扱わない
             // (スマホのソフトキーボードでは KeyDownEvent が発火しないため)。

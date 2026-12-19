@@ -33,6 +33,15 @@ namespace Void2610.LiminalPalette.Runtime
         private bool _viewBuilt;
         private IMECompositionMode _imeModeBeforeShow;
 
+        /// <summary>
+        /// 押したキーから文字を入れる仕組み (Input System) がある間 true。そのときは OS から届く文字を入力欄へ渡さない。
+        /// </summary>
+        public static bool TypesFromKeys { get; set; }
+#if LIMINAL_PALETTE_UGUI
+        private UnityEngine.EventSystems.EventSystem _navigationSuppressedEventSystem;
+        private bool _navigationEventsBeforeShow;
+#endif
+
         public bool IsVisible => _view != null
             && _view.style.display.value == DisplayStyle.Flex;
 
@@ -94,16 +103,41 @@ namespace Void2610.LiminalPalette.Runtime
             _imeModeBeforeShow = Input.imeCompositionMode;
             Input.imeCompositionMode = IMECompositionMode.Off;
 #endif
+#if LIMINAL_PALETTE_UGUI
+            // ゲームの UI 操作 (WASD の Navigate・Space の Submit 等) が検索欄の文字を食い、Submit がパレットの決定になるので止める
+            var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+            if (eventSystem != null && _navigationSuppressedEventSystem == null)
+            {
+                // 閉じている間に押した Enter / Esc が残っていると、開いた直後に実行・取り消しになる
+                _input?.ConsumeConfirm();
+                _input?.ConsumeCancel();
+                _navigationSuppressedEventSystem = eventSystem;
+                _navigationEventsBeforeShow = eventSystem.sendNavigationEvents;
+                eventSystem.sendNavigationEvents = false;
+            }
+#endif
             _view.Focus();
             _blocker?.Engage();
         }
 
         public void Hide() => HideInternal();
 
+        /// <summary>
+        /// 表示中なら、フォーカスのある入力欄へ文字を入れる。
+        /// </summary>
+        public void TypeText(string text)
+        {
+            if (IsVisible) _view.InsertText(text);
+        }
+
         private void HideInternal()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (_view != null && _view.style.display.value == DisplayStyle.Flex) Input.imeCompositionMode = _imeModeBeforeShow;
+#endif
+#if LIMINAL_PALETTE_UGUI
+            if (_navigationSuppressedEventSystem != null) _navigationSuppressedEventSystem.sendNavigationEvents = _navigationEventsBeforeShow;
+            _navigationSuppressedEventSystem = null;
 #endif
             if (_view != null) _view.style.display = DisplayStyle.None;
             _blocker?.Disengage();
@@ -168,7 +202,7 @@ namespace Void2610.LiminalPalette.Runtime
                 new PlayerPrefsCommandHistory(),
                 baseFilter: cmd => !cmd.IsEditorOnly);
 
-            _view = new PaletteView(_controller);
+            _view = new PaletteView(_controller) { UsesInsertedTextOnly = TypesFromKeys };
             _view.CloseRequested += Hide;
             // Runtime ではフルスクリーン overlay として張り付かせる。
             // rootVisualElement のデフォルトは flex / column なので、自分側で flexGrow=1 にして親 (PanelRootElement) を埋める。
@@ -207,8 +241,17 @@ namespace Void2610.LiminalPalette.Runtime
             // ↑↓ Enter Tab 等の UI ナビは UIDocument 側で完結するためここでは扱わない。
             if (!IsVisible) return;
 #if ENABLE_LEGACY_INPUT_MANAGER
-            // runtime の検索欄は IME の変換中の文字を表示も確定もせず、確定の Enter がパレットの決定になるので、表示中は IME を切ったままにする
+            // 日本語入力のままだと打った文字が変換中の文字になり、検索欄に英字が入らないので、表示中は IME を切ったままにする
             if (Input.imeCompositionMode != IMECompositionMode.Off) Input.imeCompositionMode = IMECompositionMode.Off;
+#endif
+#if LIMINAL_PALETTE_UGUI
+            // ナビゲーションのイベントを止めている間は、Enter と Esc をキー入力から受ける
+            if (_navigationSuppressedEventSystem != null)
+            {
+                if (_input.ConsumeConfirm()) _view.Submit();
+                if (_input.ConsumeCancel()) _view.Cancel();
+                return;
+            }
 #endif
             if (_input.ConsumeCancel())
             {

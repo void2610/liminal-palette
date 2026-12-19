@@ -40,6 +40,7 @@ namespace Void2610.LiminalPalette.Runtime
 #if LIMINAL_PALETTE_UGUI
         private UnityEngine.EventSystems.EventSystem _navigationSuppressedEventSystem;
         private bool _navigationEventsBeforeShow;
+        private GameObject _selectionBeforeShow;
 #endif
 
         public bool IsVisible => _view != null
@@ -113,6 +114,7 @@ namespace Void2610.LiminalPalette.Runtime
                 _input?.ConsumeCancel();
                 _navigationSuppressedEventSystem = eventSystem;
                 _navigationEventsBeforeShow = eventSystem.sendNavigationEvents;
+                _selectionBeforeShow = eventSystem.currentSelectedGameObject;
                 eventSystem.sendNavigationEvents = false;
             }
 #endif
@@ -121,6 +123,18 @@ namespace Void2610.LiminalPalette.Runtime
         }
 
         public void Hide() => HideInternal();
+
+#if LIMINAL_PALETTE_UGUI
+        // パネルが選択を持ったまま閉じると、ゲームの UI へ選択が戻らず操作できなくなる
+        private void RestoreSelection(UnityEngine.EventSystems.EventSystem eventSystem)
+        {
+            var selected = eventSystem.currentSelectedGameObject;
+            // 開いている間に実行したコマンドがゲームの UI を選んだなら、それを残す
+            if (selected != null && selected.GetComponent<UnityEngine.UI.Selectable>() != null) return;
+            var restored = _selectionBeforeShow != null && _selectionBeforeShow.activeInHierarchy ? _selectionBeforeShow : null;
+            eventSystem.SetSelectedGameObject(restored);
+        }
+#endif
 
         /// <summary>
         /// 表示中なら、フォーカスのある入力欄へ文字を入れる。
@@ -136,8 +150,13 @@ namespace Void2610.LiminalPalette.Runtime
             if (_view != null && _view.style.display.value == DisplayStyle.Flex) Input.imeCompositionMode = _imeModeBeforeShow;
 #endif
 #if LIMINAL_PALETTE_UGUI
-            if (_navigationSuppressedEventSystem != null) _navigationSuppressedEventSystem.sendNavigationEvents = _navigationEventsBeforeShow;
+            if (_navigationSuppressedEventSystem != null)
+            {
+                _navigationSuppressedEventSystem.sendNavigationEvents = _navigationEventsBeforeShow;
+                RestoreSelection(_navigationSuppressedEventSystem);
+            }
             _navigationSuppressedEventSystem = null;
+            _selectionBeforeShow = null;
 #endif
             if (_view != null) _view.style.display = DisplayStyle.None;
             _blocker?.Disengage();

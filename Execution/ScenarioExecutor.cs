@@ -63,8 +63,11 @@ namespace Void2610.LiminalPalette
         /// <summary>各ステップを実行する直前に発火。StepIndex は 0..TotalSteps-1。</summary>
         public static event Action<ScenarioProgress> ScenarioRunStepChanged;
 
-        /// <summary>シナリオ実行が終了 (成功 / 失敗 / キャンセル)。キャンセル時は result=null。</summary>
+        /// <summary>シナリオ実行が終了 (成功 / 失敗 / キャンセル)。キャンセル時は WasCancelled の結果を渡す。</summary>
         public static event Action<ScenarioResult> ScenarioRunFinished;
+
+        /// <summary>実行中のシナリオのいまのステップ。実行していなければ null。止まったステップを外から読むのに使う。</summary>
+        public static ScenarioProgress? CurrentProgress { get; private set; }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -72,6 +75,7 @@ namespace Void2610.LiminalPalette
             ScenarioRunStarted = null;
             ScenarioRunStepChanged = null;
             ScenarioRunFinished = null;
+            CurrentProgress = null;
             TimeScaleHook.ResetToDefault();
             SceneHook.ResetToDefault();
         }
@@ -310,20 +314,24 @@ namespace Void2610.LiminalPalette
             var results = new List<StepResult>(steps.Count);
             var sw = Stopwatch.StartNew();
             var failedIndex = -1;
+            var currentIndex = -1;
             ScenarioResult finalResult = null;
 
             // 開始通知。StepIndex=-1 はオーバーレイ側で「シナリオ起動直後」を表す。
-            try { ScenarioRunStarted?.Invoke(new ScenarioProgress(path, -1, steps.Count, null, origin)); }
+            CurrentProgress = new ScenarioProgress(path, -1, steps.Count, null, origin);
+            try { ScenarioRunStarted?.Invoke(CurrentProgress.Value); }
             catch (Exception ex) { UnityEngine.Debug.LogWarning($"[LiminalPalette] ScenarioRunStarted handler threw: {ex}"); }
 
             try
             {
                 for (var i = 0; i < steps.Count; i++)
                 {
+                    currentIndex = i;
                     ct.ThrowIfCancellationRequested();
                     var step = steps[i];
                     // 各ステップ実行直前にも進捗を通知。オーバーレイは「現在 N/M」を更新する用途。
-                    try { ScenarioRunStepChanged?.Invoke(new ScenarioProgress(path, i, steps.Count, step, origin)); }
+                    CurrentProgress = new ScenarioProgress(path, i, steps.Count, step, origin);
+                    try { ScenarioRunStepChanged?.Invoke(CurrentProgress.Value); }
                     catch (Exception ex) { UnityEngine.Debug.LogWarning($"[LiminalPalette] ScenarioRunStepChanged handler threw: {ex}"); }
                     var stepSw = Stopwatch.StartNew();
                     StepResult sr;
@@ -382,11 +390,19 @@ namespace Void2610.LiminalPalette
                 finalResult = new ScenarioResult(failedIndex < 0, results, sw.Elapsed, failedIndex, path);
                 return finalResult;
             }
+            catch (OperationCanceledException)
+            {
+                // 呼び出し元へはキャンセルとして伝え、Finished の購読者には実行中だったステップまでの結果を渡す
+                sw.Stop();
+                if (currentIndex >= 0 && results.Count == currentIndex) results.Add(StepResult.Fail(steps[currentIndex], "cancelled"));
+                finalResult = new ScenarioResult(false, results, sw.Elapsed, currentIndex, path, wasCancelled: true);
+                throw;
+            }
             finally
             {
+                CurrentProgress = null;
                 // 成功 / 失敗 / キャンセル いずれの経路でも必ず Finished を発火する
                 // (オーバーレイの片付け漏れで枠線が出っぱなしになるのを防ぐ)。
-                // OperationCanceledException で抜けた場合 finalResult は null のまま。
                 try { ScenarioRunFinished?.Invoke(finalResult); }
                 catch (Exception ex) { UnityEngine.Debug.LogWarning($"[LiminalPalette] ScenarioRunFinished handler threw: {ex}"); }
             }

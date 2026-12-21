@@ -62,6 +62,20 @@ namespace Void2610.LiminalPalette.Tests
             }
         }
 
+        // 待ちに入ったところでキャンセルし、待っている間のいまのステップを記録する
+        private sealed class CancellingFrameWaiter : IFrameWaiter
+        {
+            public CancellationTokenSource Source;
+            public ScenarioProgress? ProgressWhileWaiting;
+            public Task WaitFramesAsync(int frames, CancellationToken ct)
+            {
+                ProgressWhileWaiting = ScenarioExecutor.CurrentProgress;
+                Source.Cancel();
+                ct.ThrowIfCancellationRequested();
+                return Task.CompletedTask;
+            }
+        }
+
         // ObservableField のテストは ObservableFieldRegistry.Default を直接使う方がシンプル。
         private sealed class FakeContainer
         {
@@ -140,6 +154,68 @@ namespace Void2610.LiminalPalette.Tests
             }
             // 開始通知とステップ通知の両方に、呼び出し側が渡した起点が載る
             CollectionAssert.AreEqual(new[] { ScenarioRunOrigin.Api, ScenarioRunOrigin.Api }, origins);
+        }
+
+        [Test]
+        public async Task Execute_Cancelled_NotifiesFinishedWithStepsUntilRunningStep()
+        {
+            var cts = new CancellationTokenSource();
+            var fw = new CancellingFrameWaiter { Source = cts };
+            var ex = new ScenarioExecutor(new FakeCommandExecutor(), ObservableFieldRegistry.Default, fw);
+            ScenarioResult finished = null;
+            var finishedCount = 0;
+            void OnFinished(ScenarioResult r)
+            {
+                finished = r;
+                finishedCount++;
+            }
+            ScenarioExecutor.ScenarioRunFinished += OnFinished;
+            var cancelled = false;
+            try
+            {
+                await ex.ExecuteAsync(new[] { ScenarioStep.Run("Foo/Bar"), ScenarioStep.WaitFrames(1) }, "test", cts.Token);
+            }
+            catch (System.OperationCanceledException)
+            {
+                cancelled = true;
+            }
+            finally
+            {
+                ScenarioExecutor.ScenarioRunFinished -= OnFinished;
+            }
+
+            // 呼び出し元へはキャンセルとして伝わり、Finished には実行中だったステップまでの結果が届く
+            Assert.IsTrue(cancelled);
+            Assert.AreEqual(1, finishedCount);
+            Assert.IsNotNull(finished);
+            Assert.IsTrue(finished.WasCancelled);
+            Assert.IsFalse(finished.Success);
+            Assert.AreEqual("test", finished.Path);
+            Assert.AreEqual(1, finished.FailedAtStep);
+            Assert.AreEqual(2, finished.Steps.Count);
+            Assert.IsTrue(finished.Steps[0].Success);
+            Assert.AreEqual(ScenarioStepKind.WaitFrames, finished.Steps[1].Step.Kind);
+            Assert.AreEqual("cancelled", finished.Steps[1].Error);
+            Assert.IsNull(ScenarioExecutor.CurrentProgress);
+        }
+
+        [Test]
+        public async Task Execute_CurrentProgressPointsToRunningStepAndClearsAfterRun()
+        {
+            ScenarioProgress? progressWhileWaiting = null;
+            var fw = new FakeFrameWaiter { OnWait = _ => progressWhileWaiting = ScenarioExecutor.CurrentProgress };
+            var ex = new ScenarioExecutor(new FakeCommandExecutor(), ObservableFieldRegistry.Default, fw);
+
+            var result = await ex.ExecuteAsync(new[] { ScenarioStep.Run("Foo/Bar"), ScenarioStep.WaitFrames(1) }, "test", CancellationToken.None);
+
+            Assert.IsTrue(result.Success);
+            Assert.IsFalse(result.WasCancelled);
+            Assert.IsTrue(progressWhileWaiting.HasValue);
+            Assert.AreEqual("test", progressWhileWaiting.Value.Path);
+            Assert.AreEqual(1, progressWhileWaiting.Value.StepIndex);
+            Assert.AreEqual(2, progressWhileWaiting.Value.TotalSteps);
+            Assert.AreEqual(ScenarioStepKind.WaitFrames, progressWhileWaiting.Value.CurrentStep.Kind);
+            Assert.IsNull(ScenarioExecutor.CurrentProgress);
         }
 
         [Test]

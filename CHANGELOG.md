@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Added
+- **実行中のシナリオのいまのステップを `ScenarioExecutor.CurrentProgress` で読めるようにした。** 実行していなければ null。シナリオが止まったまま打ち切るとき、どのステップで止まったかを、進捗イベントを購読して自分で覚えておかなくても読める。
 - **`Time/Advance` を足した。** 止めた時間を、1 フレームの進みを固定してフレーム数で決まった秒数だけ進め、再び止める。実時間で待つと遅い環境ではフレームが飛んで観測したい時刻を越えるため、演出の途中をシナリオで決まった時点に止めて確かめるのに使う。
 - **`Editor/Playmode/Enter` で入る Play を「確認用の Play」にした。** 入るときに音を消し (`PlayModeAudioMute`、編集モードへ戻ると戻る)、`ProductionStateGuard.VerificationPlay` を立てる。利用側はシーンの読み込み前にこれを見て本番の保存先を切り離せる。CLI やエージェントの確認プレイで、ミュートや隔離を呼び出し側が毎回掛ける必要が無くなる。
 - **Play モードで動作確認するあいだだけエディタの音を消す `PlayModeAudioMute.MuteUntilPlayModeEnds()` (Editor) を足した。** 掛けたことを EditorPrefs に記録し、Play モードを抜けた時点で必ずミュートを戻す。戻す前にエディタが落ちても、次に編集モードで読み込まれた時点で戻す。`audioMasterMute` はエディタを再起動しても残るため、CLI やエージェントが確認のたびに直接ミュートを掛けると、戻し忘れで利用者のエディタが無音のまま残っていた。利用者が自分で掛けていたミュートには触らない。
@@ -13,6 +14,7 @@
 - **シナリオ実行の起点 (`ScenarioRunOrigin`: Palette / Api / TestRunner / Unknown) を `ScenarioProgress.Origin` で渡すようにした。** パレット UI・HTTP API・`LiminalPaletteTestRunner` の各入口が自分の起点を `RunScenarioAsync` に渡す。利用側は開始イベントで「人が手で押した確認」と「自動テスト」を見分け、自動テストのときだけセーブの隔離などを掛けられる。起点を渡さない呼び出しは `Unknown` になる。
 
 ### Changed
+- **キャンセルで打ち切ったシナリオも、`ScenarioRunFinished` に結果を渡すようにした。** これまでは null を渡しており、購読者は null を調べないと `Steps` を読んだ時点で例外になっていた。結果は `WasCancelled` が立ち、`Steps` は実行中だったステップ (エラー `cancelled`) まで、`FailedAtStep` はその index になる。`RunScenarioAsync` の呼び出し元へは従来どおり `OperationCanceledException` で伝える。
 - **enum / [Flags] enum の引数を、既存の文字列候補と同じ「打って絞り込み → Enter で確定」に統一した。** `EnumField` のドロップダウンも `EnumFlagsField` も Toggle 列も、いずれもマウス無しでは操作できず、キーボードのホームポジションから手を離さずに操作するというパレット全体の前提から外れていた。矢印キーでの選択移動は足さない (選択の移動は絞り込みで代替するのが既存の規約)。
   - `[Flags]` はカンマ区切りで複数値を打つ (`Fire, Ice`)。絞り込みと確定は「最後の区画」に対して行い、確定した Enter は消費して次のステップへ進まない (1 回目の Enter で進むと 2 つ目を選べないため)。もう一度 Enter を押すと次へ進む。単一値の enum / string は従来どおり確定と同時に次へ進む。
   - 確定時に文字列を enum に戻すので、型付き実行経路はそのまま使える。打ちかけの文字列は値として通知しない。

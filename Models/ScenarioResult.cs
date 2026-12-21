@@ -27,13 +27,17 @@ namespace Void2610.LiminalPalette
         /// <summary>シナリオが既に他で実行中だったために拒否されたケース。利用者が判別するためのフラグ。</summary>
         public bool WasRejectedAsAlreadyRunning { get; }
 
+        /// <summary>キャンセルで打ち切られたケース。Steps の最後と FailedAtStep は、実行中だったステップを指す。</summary>
+        public bool WasCancelled { get; }
+
         public ScenarioResult(
             bool success,
             IReadOnlyList<StepResult> steps,
             TimeSpan duration,
             int failedAtStep,
             string path,
-            bool wasRejectedAsAlreadyRunning = false)
+            bool wasRejectedAsAlreadyRunning = false,
+            bool wasCancelled = false)
         {
             Success = success;
             Steps = steps ?? Array.Empty<StepResult>();
@@ -41,6 +45,7 @@ namespace Void2610.LiminalPalette
             FailedAtStep = failedAtStep;
             Path = path;
             WasRejectedAsAlreadyRunning = wasRejectedAsAlreadyRunning;
+            WasCancelled = wasCancelled;
         }
 
         /// <summary>「既に他のシナリオが実行中」状態を表す結果。</summary>

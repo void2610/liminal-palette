@@ -136,19 +136,20 @@ namespace Void2610.LiminalPalette.Tests.UI
         [Test]
         public void PerformanceUnder1000Targets_FinishesInUnder10ms()
         {
-            // パフォーマンス回帰検出用。1000 件規模で 10ms 以内 (CI で揺らぐので余裕を持って 50ms でガード)。
+            // パフォーマンス回帰検出用。1 回だけ測ると混んだ CI の待ち時間が混ざるので、いちばん速い回で判定する
             var paths = new string[1000];
             for (var i = 0; i < paths.Length; i++)
             {
                 paths[i] = $"Category{i / 100}/Sub{(i / 10) % 10}/Command{i % 10}";
             }
-            var sw = Stopwatch.StartNew();
-            for (var i = 0; i < paths.Length; i++)
+            var fastest = long.MaxValue;
+            for (var run = 0; run < 5; run++)
             {
-                FuzzyMatcher.Match("css", paths[i]);
+                var sw = Stopwatch.StartNew();
+                foreach (var path in paths) FuzzyMatcher.Match("css", path);
+                fastest = System.Math.Min(fastest, sw.ElapsedMilliseconds);
             }
-            sw.Stop();
-            Assert.Less(sw.ElapsedMilliseconds, 50, $"FuzzyMatcher took {sw.ElapsedMilliseconds}ms for 1000 targets");
+            Assert.Less(fastest, 50, $"FuzzyMatcher took {fastest}ms for 1000 targets");
         }
     }
 }

@@ -114,6 +114,7 @@ namespace Void2610.LiminalPalette
         /// <summary>
         /// 型解決済みの値で名前指定束縛。文字列変換を介さず、object をそのまま MethodInfo.Invoke に渡せる形に詰める。
         /// UI から Vector3 / Color などの構造体値をそのまま渡したいケースで使う (string を介すと精度劣化や変換往復のコストが発生するため)。
+        /// HTTP で受け取ったシナリオのように文字列で届いた値だけは、名前指定束縛と同じ変換でパラメータの型にする。
         /// </summary>
         public static bool TryBindTyped(
             IReadOnlyList<ParameterDescriptor> parameters,
@@ -159,8 +160,16 @@ namespace Void2610.LiminalPalette
                         var targetType = Nullable.GetUnderlyingType(p.Type) ?? p.Type;
                         if (!targetType.IsInstanceOfType(value))
                         {
-                            error = $"parameter '{p.Name}' (type {p.Type.Name}): value of type {value.GetType().Name} is not assignable";
-                            return false;
+                            if (value is not string raw)
+                            {
+                                error = $"parameter '{p.Name}' (type {p.Type.Name}): value of type {value.GetType().Name} is not assignable";
+                                return false;
+                            }
+                            if (!TypeConverterRegistry.TryConvert(raw, p.Type, out value, out var convError))
+                            {
+                                error = $"parameter '{p.Name}' (type {p.Type.Name}): {convError}";
+                                return false;
+                            }
                         }
                         result[i] = value;
                     }

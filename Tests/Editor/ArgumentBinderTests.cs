@@ -216,6 +216,27 @@ namespace Void2610.LiminalPalette.Tests
             Assert.IsTrue(ArgumentBinder.TryBindTyped(parameters, new Dictionary<string, object> { ["count"] = 1 }, out _, out _));
         }
 
+        // HTTP で送られたシナリオの引数は、すべて文字列で届く
+        [TestCase(typeof(int), "5", 5)]
+        [TestCase(typeof(float), "0.5", 0.5f)]
+        [TestCase(typeof(bool), "true", true)]
+        [TestCase(typeof(System.DayOfWeek), "Friday", System.DayOfWeek.Friday)]
+        public void Typed_String_ConvertedToParameterType(System.Type type, string raw, object expected)
+        {
+            var parameters = new[] { Param("value", type, 0) };
+            var ok = ArgumentBinder.TryBindTyped(parameters, new Dictionary<string, object> { ["value"] = raw }, out var bound, out var err);
+            Assert.IsTrue(ok, err);
+            Assert.AreEqual(expected, bound[0]);
+        }
+
+        [Test]
+        public void Typed_UnconvertibleValue_Rejected()
+        {
+            var parameters = new[] { Param("value", typeof(int), 0) };
+            Assert.IsFalse(ArgumentBinder.TryBindTyped(parameters, new Dictionary<string, object> { ["value"] = "abc" }, out _, out _));
+            Assert.IsFalse(ArgumentBinder.TryBindTyped(parameters, new Dictionary<string, object> { ["value"] = 1.5f }, out _, out _));
+        }
+
         [Test]
         public void Range_ErrorMessage_UsesInvariantCulture()
         {

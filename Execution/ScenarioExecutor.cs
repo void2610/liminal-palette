@@ -409,16 +409,16 @@ namespace Void2610.LiminalPalette
         }
 
         // LoadScene 直後の DI 構築中は instance が一過性で未解決になるため、固定待ちに頼らずこの範囲でリトライする
-        private static readonly TimeSpan CommandInstanceResolveTimeout = TimeSpan.FromSeconds(5);
+        private const float CommandInstanceResolveTimeoutSeconds = 5f;
 
         private async Task<StepResult> RunCommandStep(CommandStep step, CancellationToken ct)
         {
-            var sw = Stopwatch.StartNew();
+            var deadline = new PollDeadline(CommandInstanceResolveTimeoutSeconds, Time.maximumDeltaTime);
             while (true)
             {
                 var result = await _commandExecutor.ExecuteWithTypedArgsAsync(step.CommandPath, step.Args, ct);
                 // instance 未解決 (シーン DI 構築中) のみ一過性としてリトライ。他の失敗・成功は即返す。
-                if (result.Success || !(result.Exception is InstanceUnresolvedException) || sw.Elapsed >= CommandInstanceResolveTimeout)
+                if (result.Success || !(result.Exception is InstanceUnresolvedException) || deadline.HasPassed())
                     return new StepResult(step, result.Success, result.Error, result, null, TimeSpan.Zero);
                 await _frameWaiter.WaitFramesAsync(1, ct);
             }
@@ -464,9 +464,7 @@ namespace Void2610.LiminalPalette
             if (!(step.TimeoutSeconds > 0f))
                 return StepResult.Fail(step, $"invalid timeoutSeconds: {step.TimeoutSeconds} (must be > 0)");
 
-            var sw = Stopwatch.StartNew();
-            var hasTimeout = !float.IsPositiveInfinity(step.TimeoutSeconds);
-            var timeout = hasTimeout ? TimeSpan.FromSeconds(step.TimeoutSeconds) : TimeSpan.MaxValue;
+            var deadline = new PollDeadline(step.TimeoutSeconds, Time.maximumDeltaTime);
             string lastError = null;
             object lastActual = null;
             CommandResult lastResult = null;
@@ -495,7 +493,7 @@ namespace Void2610.LiminalPalette
                     lastError = $"command '{step.CommandPath}' returned '{actual}', expected '{step.Expected}'";
                 }
 
-                if (hasTimeout && sw.Elapsed >= timeout)
+                if (deadline.HasPassed())
                     return new StepResult(step, false,
                         $"not satisfied within {step.TimeoutSeconds}s: {lastError}", lastResult, lastActual, TimeSpan.Zero);
 
@@ -583,9 +581,7 @@ namespace Void2610.LiminalPalette
             if (!(step.TimeoutSeconds > 0f))
                 return StepResult.Fail(step, $"invalid timeoutSeconds: {step.TimeoutSeconds} (must be > 0)");
 
-            var sw = Stopwatch.StartNew();
-            var hasTimeout = !float.IsPositiveInfinity(step.TimeoutSeconds);
-            var timeout = hasTimeout ? TimeSpan.FromSeconds(step.TimeoutSeconds) : TimeSpan.MaxValue;
+            var deadline = new PollDeadline(step.TimeoutSeconds, Time.maximumDeltaTime);
             string lastError = null;
             object lastActual = null;
             while (true)
@@ -605,7 +601,7 @@ namespace Void2610.LiminalPalette
                 var actualStr = actual == null ? "null" : TypeConverterRegistry.ToDisplayString(actual);
                 lastError = $"expected '{expectedStr}' but got '{actualStr}'";
 
-                if (hasTimeout && sw.Elapsed >= timeout)
+                if (deadline.HasPassed())
                     return new StepResult(step, false,
                         $"not satisfied within {step.TimeoutSeconds}s: {lastError}", null, lastActual, TimeSpan.Zero);
 

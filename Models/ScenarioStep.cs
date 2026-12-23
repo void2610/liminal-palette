@@ -106,6 +106,7 @@ namespace Void2610.LiminalPalette
         /// LiminalObservableField の現在値が expected と一致するまで毎フレーム再評価するステップ。
         /// 既定では時間で打ち切らず、一致するまで待つ (マシンの速さで結果が変わらない)。
         /// timeoutSeconds を渡したときだけ、超過したら最後の不一致内容を添えて失敗する。
+        /// 秒数はゲームの時間と同じく、1 フレームが固まっても Time.maximumDeltaTime までしか数えない。
         /// 演出 (LitMotion / UniTask) 完了後に確定する値を、固定待ち (WaitSeconds) なしで検証するためのもの。
         /// 比較規則は `AssertEquals` と同じ (expected が string なら field の型へ変換して比較)。
         /// </summary>
@@ -126,6 +127,7 @@ namespace Void2610.LiminalPalette
         /// <summary>
         /// 指定コマンドを毎フレーム実行し、戻り値の文字列が expected と一致するまでポーリングするステップ。
         /// 既定では時間で打ち切らず、一致するまで待つ。timeoutSeconds を渡したときだけ、超過したら最後の結果を添えて失敗する。
+        /// 秒数の数え方は `AssertEventually` と同じ (固まったフレームは Time.maximumDeltaTime までしか数えない)。
         /// `AssertEventually` の観測コマンド版: ObservableField を持たない状態 (bool/enum を返す観測コマンド等) を、
         /// 演出 (LitMotion / UniTask) や非同期遷移の完了後に確定する値として固定待ちなしで検証する。
         /// expected を null にすると「コマンドが成功するまで待つ」モードになる。

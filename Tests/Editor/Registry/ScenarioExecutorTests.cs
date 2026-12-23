@@ -523,6 +523,28 @@ namespace Void2610.LiminalPalette.Tests
         }
 
         [Test]
+        public async Task Execute_AssertCommandEventually_StalledFrame_DoesNotConsumeWholeTimeout()
+        {
+            // 固まった直後の 1 回はまだ満たさず、次のフレームで満たす (混んだ CI で文字送りの途中に固まった形)
+            var ce = new FakeCommandExecutorWithValue { ReturnValue = "loading" };
+            var fw = new FakeFrameWaiter { OnWait = n => { if (n == 1) Thread.Sleep(60); if (n == 2) ce.ReturnValue = "ready"; } };
+            var ex = new ScenarioExecutor(ce, ObservableFieldRegistry.Default, fw);
+            var maximumDeltaTime = UnityEngine.Time.maximumDeltaTime;
+            UnityEngine.Time.maximumDeltaTime = 0.02f;
+            try
+            {
+                var result = await ex.ExecuteAsync(
+                    new[] { ScenarioStep.AssertCommandEventually("Foo/Bar", expected: "ready", timeoutSeconds: 0.05f) },
+                    null, CancellationToken.None);
+                Assert.IsTrue(result.Success, result.Steps[0].Error);
+            }
+            finally
+            {
+                UnityEngine.Time.maximumDeltaTime = maximumDeltaTime;
+            }
+        }
+
+        [Test]
         public async Task Execute_AssertCommandEventually_WithoutTimeout_WaitsUntilSatisfied()
         {
             // 時間で打ち切らないので、実時間がどれだけかかっても一致するまで待つ

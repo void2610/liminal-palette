@@ -165,6 +165,27 @@ public static async Task<string> FetchAsync(string url, CancellationToken ct = d
 
 `CancellationToken` 引数は **自動でバインドされる** (UI からは直接指定できないが、HTTP API のリクエスト中断時に伝播する)。
 
+### 完了を待つコマンド
+
+完了を毎フレーム確かめて待つコマンドは、締め切りに `PollDeadline` を使う。
+
+```csharp
+[LiminalCommand("Battle/EndTurn")]
+public async Task<string> EndTurn()
+{
+    RequestEndTurn();
+    var deadline = new PollDeadline(10);
+    while (!HasNextTurnStarted())
+    {
+        if (deadline.HasPassed()) return "timeout";
+        await Awaitable.NextFrameAsync();
+    }
+    return "ok";
+}
+```
+
+`Time.realtimeSinceStartup` で測ると、機械が数秒固まった 1 フレームで締め切りを過ぎ、ゲームがほとんど進まないうちに打ち切ってしまう。`PollDeadline` は、1 フレームを `Time.maximumDeltaTime` までしか数えない。
+
 ## 例外処理
 
 `[LiminalCommand]` メソッド内で例外が出ても、利用側の try-catch は不要。`CommandExecutor` が `CommandResult.Fail(message, exception)` に変換する:

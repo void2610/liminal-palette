@@ -413,7 +413,7 @@ namespace Void2610.LiminalPalette
 
         private async Task<StepResult> RunCommandStep(CommandStep step, CancellationToken ct)
         {
-            var deadline = new PollDeadline(CommandInstanceResolveTimeoutSeconds, Time.maximumDeltaTime);
+            var deadline = new PollDeadline(CommandInstanceResolveTimeoutSeconds);
             while (true)
             {
                 var result = await _commandExecutor.ExecuteWithTypedArgsAsync(step.CommandPath, step.Args, ct);
@@ -464,7 +464,7 @@ namespace Void2610.LiminalPalette
             if (!(step.TimeoutSeconds > 0f))
                 return StepResult.Fail(step, $"invalid timeoutSeconds: {step.TimeoutSeconds} (must be > 0)");
 
-            var deadline = new PollDeadline(step.TimeoutSeconds, Time.maximumDeltaTime);
+            var deadline = new PollDeadline(step.TimeoutSeconds);
             string lastError = null;
             object lastActual = null;
             CommandResult lastResult = null;
@@ -581,7 +581,7 @@ namespace Void2610.LiminalPalette
             if (!(step.TimeoutSeconds > 0f))
                 return StepResult.Fail(step, $"invalid timeoutSeconds: {step.TimeoutSeconds} (must be > 0)");
 
-            var deadline = new PollDeadline(step.TimeoutSeconds, Time.maximumDeltaTime);
+            var deadline = new PollDeadline(step.TimeoutSeconds);
             string lastError = null;
             object lastActual = null;
             while (true)

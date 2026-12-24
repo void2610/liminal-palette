@@ -1,20 +1,25 @@
 using System;
 using System.Diagnostics;
+using UnityEngine;
 
 namespace Void2610.LiminalPalette
 {
     /// <summary>
-    /// ポーリングの締め切り。1 フレームがどれだけ固まっても、ゲームの時間が 1 フレームに進む上限 (Time.maximumDeltaTime) までしか数えない。
+    /// 完了を毎フレーム確かめて待つコマンドの締め切り。1 フレームがどれだけ固まっても、ゲームの時間が 1 フレームに進む上限 (Time.maximumDeltaTime) までしか数えない。
     /// 実時間のまま測ると、混んだ機械で数秒固まったとき、固まった直後に一度確かめただけで時間切れになる
     /// </summary>
-    internal sealed class PollDeadline
+    public sealed class PollDeadline
     {
         private readonly double _timeoutSeconds;
         private readonly double _maxFrameSeconds;
         private readonly Stopwatch _sinceLastPoll = Stopwatch.StartNew();
         private double _countedSeconds;
 
-        public PollDeadline(double timeoutSeconds, double maxFrameSeconds)
+        public PollDeadline(double timeoutSeconds) : this(timeoutSeconds, Time.maximumDeltaTime)
+        {
+        }
+
+        internal PollDeadline(double timeoutSeconds, double maxFrameSeconds)
         {
             _timeoutSeconds = timeoutSeconds;
             _maxFrameSeconds = maxFrameSeconds;
